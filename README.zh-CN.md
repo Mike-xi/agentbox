@@ -1,6 +1,7 @@
 <h1><img src="./docs/assets/logo.svg" alt="AgentBox Logo" width="38" align="absmiddle" /> &nbsp;AgentBox（中文文档）</h1>
 
 [![CI](https://github.com/Mike-xi/agentbox/actions/workflows/ci.yml/badge.svg)](https://github.com/Mike-xi/agentbox/actions/workflows/ci.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
 
 **面向 2 GB 内存 ARM64 盒子、树莓派与低配 Linux 服务器的多平台 CLI Agent 轻量调度工具箱。**
 
@@ -121,4 +122,4 @@ python3 -m unittest discover -s tests -v
 
 ## 开源协议
 
-[MIT License](./LICENSE)
+[GNU AGPL-3.0](./LICENSE) —— 个人学习、修改、自托管完全免费；若基于本项目修改并分发或对外提供网络服务，须同样以 AGPL-3.0 开源修改后的源码。

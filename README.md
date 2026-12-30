@@ -1,6 +1,7 @@
 <h1><img src="./docs/assets/logo.svg" alt="AgentBox Logo" width="38" align="absmiddle" /> &nbsp;AgentBox</h1>
 
 [![CI](https://github.com/Mike-xi/agentbox/actions/workflows/ci.yml/badge.svg)](https://github.com/Mike-xi/agentbox/actions/workflows/ci.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
 
 **Lightweight multi-CLI AI agent orchestration toolkit built for 2 GB ARM64 home boxes, Raspberry Pis, and low-RAM Linux servers.**
 
@@ -192,4 +193,4 @@ python3 -m unittest discover -s tests -v
 
 ## License
 
-[MIT](./LICENSE)
+[GNU AGPL-3.0](./LICENSE) — free to use, modify, and self-host; any modified version distributed or operated as a network service must remain open source under AGPL-3.0.

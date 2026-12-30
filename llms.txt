@@ -31,3 +31,4 @@ agentbox doctor
 - [IM & WeChat / Telegram / Feishu Integration](https://github.com/Mike-xi/agentbox/blob/main/docs/im-integration.md)
 - [Low-RAM Survival Tool Stack](https://github.com/Mike-xi/agentbox/blob/main/docs/low-ram-tips.md)
 - [Example Config](https://github.com/Mike-xi/agentbox/blob/main/config.example.toml)
+- [License (GNU AGPL-3.0)](https://github.com/Mike-xi/agentbox/blob/main/LICENSE)
