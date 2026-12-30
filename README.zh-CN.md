@@ -12,32 +12,43 @@
 
 现在主流的多 Agent 编排平台（如 Orca 等 Electron 桌面端）大多面向 Mac mini 或 16GB+ 内存的电脑。**AgentBox** 走的是完全相反的 **Unix 小工具组合路线**：零第三方依赖（纯 Bash + Python 标准库，常驻仅 ~15 MB 内存），让你在一台几十块钱的 **2 GB 内存 ARM64 电视盒子（如斐讯 N1）或低配 VPS** 上，稳定并行托管 **Claude Code、Gemini / Antigravity (`agy`)、DeepSeek Harness (`dsh`)、OpenAI Codex、OpenCode、Factory Droid** 等多平台 CLI Agent，并通过 SSH、本地 Web 面板或微信 / Telegram / 飞书等 IM 桥接随时遥控。
 
-## 实机效果预览（已脱敏）
+## 实机截图（2 GB ARM64 盒子 `boxlive` 真实运行画面）
 
-### 1. 手机 IM 多 Agent 协同交互（微信 / Telegram / 飞书均可接入）
-在同一个聊天框里用 `/check` 看 2 GB 盒子实时硬件状态、用 `/btw` 顺带提问不打断主窗口，长任务超过 150 秒自动转后台交付并由 `waitfor` 回调唤醒：
+以下 3 张均为在本机 2 GB ARM64 Debian 13 盒子上直接启动 `agentbox web --allow-send` 截取的真实界面（非手绘假图，仅做路径脱敏）。
 
-![脱敏多 Agent 手机端交互效果](./docs/assets/wechat-demo.png)
+### 1. 类终端多窗口实时会话流（深色模式）
+顶栏按窗口（`#d`、`#g` 等）带状态呼吸灯切换，实时查看思考过程、`● Tool(...)` 工具调用与 `⎿` 返回结果，底部可直接输入指令（`--allow-send`）：
 
-### 2. `boxlive` 本地零依赖 Web 状态与会话直播页（~15 MB 内存）
-直接截取自 2 GB ARM64 盒子上运行的 `agentbox web`（真实主机内存/负载/温度 + 脱敏会话流）：
+![boxlive 多窗口实时终端会话流](./docs/assets/boxlive-stream.png)
 
-![2 GB ARM64 盒子实机 boxlive 面板截图](./docs/assets/boxlive-dashboard.png)
+### 2. `#status` 实时硬件与内存进程看板
+直读 `/proc` 展示真实内存、Swap、负载、SoC 温度、磁盘、`heavy` 重活锁、`waitfor` 后台监控与内存占用 Top 进程：
+
+![boxlive 2GB ARM64 盒子实时硬件监控面板](./docs/assets/boxlive-status.png)
+
+### 3. 手机浏览器原生适配（暖白浅色主题，配合 Tailscale 随时看）
+内置深黑（`#0c0c0c`）与暖纸白（`#faf9f5`）双主题，无需额外装手机 App，打开浏览器即可监控和遥控：
+
+<p align="center">
+  <img src="./docs/assets/boxlive-mobile.png" alt="boxlive 手机端暖白浅色主题实机截图" width="360" />
+</p>
 
 ## 核心亮点
 
-1. **2 GB 低内存防爆机制（`heavy` + 内存守卫）**
+1. **内置 `boxlive` 类终端实时 Web 控制台（~15 MB 内存，零依赖）**
+   - 纯 Python 标准库实现，仿 Claude Code 终端美学（深黑 / 暖白双主题、移动端原生适配），支持多窗口实时会话流、工具调用展开、`#status` 硬件与进程监控、以及可选的浏览器直发对话（`--allow-send`）。
+2. **2 GB 低内存防爆机制（`heavy` + 内存守卫）**
    - `heavy` 用 `flock` 把吃内存/CPU 的重活（`ffmpeg`、LaTeX、LibreOffice、Chromium、TTS、编译）跨窗口自动排队，彻底告别多窗口并发 OOM。
    - `agent-runner` 内置 `/proc/meminfo` 可用内存检查与 Linux `oom_score_adj` 优先级控制。
-2. **自带订阅（BYOS），不锁死厂商**
+3. **自带订阅（BYOS），不锁死厂商**
    - 直接驱动你本机已登录的官方 CLI Agent，把不同厂商的模型统一放进一套窗口路由体系里。
-3. **150 秒前台 / 后台无缝交接（`O_EXCL` 原子抢占）**
+4. **150 秒前台 / 后台无缝交接（`O_EXCL` 原子抢占）**
    - 专门解决微信/IM 桥接的命令超时限制：150 秒内答完直接同步回复；超时自动切后台继续跑，完成后通过可插拔 Webhook / `cc-connect` 推送结果，并用 `O_EXCL` 锁文件保证绝不重复发两遍。
-4. **告别死等轮询（`waitfor`）**
+5. **告别死等轮询（`waitfor`）**
    - 后台盯住任何远程渲染、云端 GPU 任务或 GitHub Actions CI（支持 `--until` / `--fail` / `--change`），条件满足自动触发回调唤醒，不白烧 Agent 轮次。
-5. **跨平台共享记忆与技能库（`agent-sync`）**
+6. **跨平台共享记忆与技能库（`agent-sync`）**
    - 一份 `AGENTS.md` + `MEMORY.md` + `skills/`，按内容比对原子同步给 Claude / Gemini / DeepSeek / Codex / OpenCode 等独立工作区（内容未变不改 `mtime`，防止 Prompt Cache 失效）。
-6. **高度可魔改、零重型依赖**
+7. **高度可魔改、零重型依赖**
    - 每个工具都是几百行清晰脚本，没有任何闭源黑盒或强制云账号，几分钟就能按自己的习惯改出顺手功能。
 
 ## 快速上手

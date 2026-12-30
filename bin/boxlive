@@ -1,14 +1,24 @@
 #!/usr/bin/env python3
-"""boxlive — zero-dependency local Web Dashboard for AgentBox.
+"""boxlive — zero-dependency, Claude-Code-style live multi-agent web console for AgentBox.
 
-Serves a minimal, mobile-friendly live status & session stream viewer on
-http://127.0.0.1:8765 (bind to a Tailscale IP if accessing from your phone).
-Uses only Python standard library (~15 MB RAM).
+Highlights:
+- Pure Python 3 standard library (~15 MB RAM), zero Node/Docker/CDN dependencies.
+- Multi-window top bar with live status dots (working / idle / error).
+- Terminal-style execution stream: prompts, collapsible thinking, `● Tool(args)` + `⎿ output`.
+- Built-in `#status` hardware dashboard (RAM, Swap, CPU load, thermal, disk, top memory processes,
+  `heavy` lock, and `waitfor` background watchers).
+- Dark terminal (`#0c0c0c`) and warm-paper light (`#faf9f5`) themes, mobile responsive.
+- Adaptive polling (1.5s while busy, 12s while idle, pauses when tab is hidden) to spare 2 GB hosts.
+- Optional interactive composer (`--allow-send`) to send prompts or stop windows from your browser.
+
+Usage:
+  boxlive --host 127.0.0.1 --port 8765
+  boxlive --host <tailscale-ip> --port 8765 --allow-send
 """
 import argparse
-import html
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +29,7 @@ from urllib.parse import parse_qs, urlparse
 
 STATE_DIR = Path(os.environ.get("AGENTBOX_STATE_DIR", os.path.expanduser("~/.agentbox/state")))
 BIN_DIR = Path(__file__).resolve().parent
+ALLOW_SEND = False
 
 
 def read_mem_stats() -> dict:
@@ -43,6 +54,17 @@ def read_mem_stats() -> dict:
     }
 
 
+def read_uptime() -> str:
+    try:
+        secs = int(float(Path("/proc/uptime").read_text(encoding="utf-8").split()[0]))
+        d, rem = divmod(secs, 86400)
+        h, rem = divmod(rem, 3600)
+        m = rem // 60
+        return f"{d}d {h}h {m}m" if d else f"{h}h {m}m"
+    except OSError:
+        return "n/a"
+
+
 def read_temp() -> str:
     for p in sorted(Path("/sys/class/thermal").glob("thermal_zone*/temp")):
         try:
@@ -54,17 +76,66 @@ def read_temp() -> str:
     return "n/a"
 
 
+def read_top_procs(limit: int = 8) -> list[dict]:
+    """Return top resident-memory processes grouped by executable basename (privacy-safe)."""
+    hidden = {
+        x.strip().lower()
+        for x in os.environ.get("AGENTBOX_HIDE_PROCS", "").split(",")
+        if x.strip()
+    }
+    grouped = {}
+    try:
+        r = subprocess.run(
+            ["ps", "-eo", "pid,rss,pcpu,comm", "--sort=-rss"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        for line in (r.stdout or "").splitlines()[1:]:
+            parts = line.split(None, 3)
+            if len(parts) != 4:
+                continue
+            name = parts[3].strip()
+            if name.lower() in hidden:
+                continue
+            rss_mb = int(parts[1]) / 1024
+            cpu = float(parts[2])
+            if name not in grouped:
+                grouped[name] = {"name": name, "count": 1, "rss_mb": rss_mb, "cpu": cpu, "pid": int(parts[0])}
+            else:
+                grouped[name]["count"] += 1
+                grouped[name]["rss_mb"] += rss_mb
+                grouped[name]["cpu"] += cpu
+    except Exception:
+        pass
+    ranked = sorted(grouped.values(), key=lambda x: x["rss_mb"], reverse=True)[:limit]
+    return [
+        {
+            "name": g["name"],
+            "count": g["count"],
+            "pid": g["pid"],
+            "rss_mb": round(g["rss_mb"], 1),
+            "cpu": f"{g['cpu']:.1f}",
+        }
+        for g in ranked
+    ]
+
+
 def collect_snapshot() -> dict:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     disk = shutil.disk_usage("/")
     gb = 1024 ** 3
 
-    heavy_status = "unknown"
+    heavy_status = "idle"
     heavy_bin = BIN_DIR / "heavy"
     if heavy_bin.exists():
-        r = subprocess.run([str(heavy_bin), "--status"], capture_output=True, text=True, timeout=3)
-        heavy_status = (r.stdout or r.stderr).strip()
+        try:
+            r = subprocess.run([str(heavy_bin), "--status"], capture_output=True, text=True, timeout=3)
+            heavy_status = (r.stdout or r.stderr).strip() or "idle"
+        except Exception:
+            pass
 
+    active_map = {}
     windows = []
     for lf in sorted(STATE_DIR.glob("*.lock.json")):
         try:
@@ -73,6 +144,7 @@ def collect_snapshot() -> dict:
             os.kill(pid, 0)
             d["elapsed_sec"] = round(time.time() - d.get("started", time.time()), 1)
             windows.append(d)
+            active_map[d.get("win", lf.stem)] = d
         except Exception:
             continue
 
@@ -91,7 +163,17 @@ def collect_snapshot() -> dict:
             except Exception:
                 continue
 
-    streams = sorted(p.stem for p in STATE_DIR.glob("*.jsonl"))
+    stream_names = sorted({p.stem for p in STATE_DIR.glob("*.jsonl")} | set(active_map.keys()))
+    window_tabs = []
+    for name in stream_names:
+        st = "working" if name in active_map else "idle"
+        meta = active_map.get(name, {})
+        window_tabs.append({
+            "name": name,
+            "state": st,
+            "agent": meta.get("agent", ""),
+            "elapsed_sec": meta.get("elapsed_sec", 0),
+        })
 
     load = "n/a"
     try:
@@ -101,25 +183,32 @@ def collect_snapshot() -> dict:
 
     return {
         "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "uptime": read_uptime(),
         "load": load,
         "temp": read_temp(),
         "memory": read_mem_stats(),
         "disk": {"used_gb": round(disk.used / gb, 1), "total_gb": round(disk.total / gb, 1)},
         "heavy": heavy_status,
         "active_windows": windows,
+        "window_tabs": window_tabs,
         "watchers": watchers,
-        "streams": streams,
+        "streams": stream_names,
+        "top_procs": read_top_procs(8),
+        "allow_send": ALLOW_SEND,
     }
 
 
-def read_stream_events(win: str, limit: int = 40) -> list[dict]:
-    if not win or "/" in win or "\\" in win or ".." in win:
+def read_stream_events(win: str, limit: int = 80) -> list[dict]:
+    if not win or not re.fullmatch(r"[\w.-]+", win):
         return []
     p = STATE_DIR / f"{win}.jsonl"
     if not p.exists():
         return []
     out = []
     for line in p.read_text(encoding="utf-8", errors="replace").splitlines()[-limit:]:
+        line = line.strip()
+        if not line:
+            continue
         try:
             out.append(json.loads(line))
         except ValueError:
@@ -127,92 +216,348 @@ def read_stream_events(win: str, limit: int = 40) -> list[dict]:
     return out
 
 
-INDEX_HTML = """<!doctype html>
+INDEX_HTML = r"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AgentBox Live</title>
+<script>
+(function(){
+  var q = new URLSearchParams(location.search).get("theme");
+  var t = q || localStorage.getItem("agentbox-theme") || "dark";
+  if (t === "light") document.documentElement.setAttribute("data-theme", "light");
+})();
+</script>
 <style>
-  :root { --bg:#f8f9fa; --fg:#111827; --muted:#52525b; --line:#e4e4e7; --accent:#1d4ed8; --card:#ffffff; --radius:10px; --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans SC",sans-serif; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
-  * { box-sizing:border-box; }
-  html, body { margin:0; overflow-x:clip; font-family:var(--font); background:var(--bg); color:var(--fg); line-height:1.5; }
-  main { max-width:920px; margin:0 auto; padding:24px 18px 48px; }
-  h1 { font-size:22px; font-weight:700; margin:0 0 4px; letter-spacing:-0.02em; }
-  .sub { color:var(--muted); font-size:13px; margin-bottom:18px; font-family:var(--mono); }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin-bottom:20px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:13px 15px; }
-  .k { font-size:12px; color:var(--muted); font-weight:500; }
-  .v { font-size:15px; font-weight:600; margin-top:4px; font-family:var(--mono); }
-  h2 { font-size:14px; font-weight:600; color:var(--fg); margin:22px 0 8px; }
-  .list { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:10px 14px; font-size:13.5px; }
-  .row { padding:7px 0; border-bottom:1px solid var(--line); }
-  .row:last-child { border-bottom:none; }
-  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
-  .tab { border:1px solid var(--line); background:var(--card); color:var(--fg); padding:5px 12px; border-radius:999px; font-size:13px; cursor:pointer; }
-  .tab:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .tab.active { border-color:var(--accent); color:var(--accent); background:#eff6ff; font-weight:600; }
-  .msg { padding:9px 12px; border-radius:8px; margin:7px 0; font-size:13px; white-space:pre-wrap; word-break:break-word; }
-  .msg.user { background:#eff6ff; border:1px solid #dbeafe; }
-  .msg.assistant { background:#fafafa; border:1px solid var(--line); }
-  .meta { font-size:11.5px; color:var(--muted); margin-bottom:3px; font-family:var(--mono); }
+  :root {
+    --bg: #0c0c0c; --panel: #161616; --inset: #111111; --chip: #242424; --hover: #1e1e1e;
+    --line: #2a2a2a; --line-soft: #202020; --fg: #e6e6e6; --dim: #a1a1aa; --dimmer: #71717a;
+    --orange: #d97757; --green: #4eba65; --red: #ff6b6b; --yellow: #e5c07b; --blue: #7aa2f7;
+    --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans CJK SC", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    --radius: 10px;
+    color-scheme: dark;
+  }
+  :root[data-theme="light"] {
+    --bg: #faf9f5; --panel: #f2f0e8; --inset: #fffefb; --chip: #e6e2d6; --hover: #ebe8dd;
+    --line: #dfdbce; --line-soft: #e8e5da; --fg: #1f1e1b; --dim: #5c594f; --dimmer: #757166;
+    --orange: #b4512d; --green: #2f7a3e; --red: #b3352c; --yellow: #86610f; --blue: #2563eb;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; overflow-x: clip; background: var(--bg); color: var(--fg); min-height: 100vh; }
+  body { font: 13.5px/1.6 var(--mono); }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+    padding: 8px 14px; background: var(--bg); border-bottom: 1px solid var(--line);
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .topbar::-webkit-scrollbar { display: none; }
+  .brand { font-weight: 700; color: var(--orange); margin-right: 4px; white-space: nowrap; }
+  .tabs { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+  .tab {
+    display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px;
+    border: 0; border-radius: 7px; background: transparent; color: var(--dim);
+    font: inherit; cursor: pointer; white-space: nowrap;
+  }
+  .tab:hover { background: var(--hover); color: var(--fg); }
+  .tab:focus-visible { outline: 2px solid var(--orange); outline-offset: -2px; }
+  .tab.active { background: var(--chip); color: var(--fg); font-weight: 600; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dimmer); flex: none; }
+  .dot.working { background: var(--orange); }
+  .dot.idle { background: var(--green); opacity: 0.85; }
+  .right-tools { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: none; }
+  .meta-pill {
+    font-size: 12px; color: var(--dim); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 8px; white-space: nowrap;
+  }
+  @media (max-width: 520px) { .meta-pill { display: none; } }
+  .btn-icon {
+    height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px;
+    background: var(--panel); color: var(--fg); font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .btn-icon:hover { background: var(--hover); }
+
+  .container { max-width: 1020px; margin: 0 auto; padding: 16px 16px 96px; }
+  .stream-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line-soft);
+    font-size: 12.5px; color: var(--dim);
+  }
+  .ev { display: grid; grid-template-columns: 2ch minmax(0, 1fr); column-gap: 1ch; margin: 0 0 11px; }
+  .ev > .m { user-select: none; font-weight: 700; }
+  .ev > .x { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ev.user { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+  .ev.user > .m { color: var(--orange); }
+  .ev.think > .m, .ev.think > .x { color: var(--dim); font-style: italic; font-size: 13px; }
+  .ev.tool > .m { color: var(--green); }
+  .ev.tool.err > .m { color: var(--red); }
+  .ev.tool .t-name { font-weight: 700; color: var(--fg); }
+  .ev.tool .t-arg { color: var(--dim); }
+  .ev.tool .t-out {
+    grid-column: 2; color: var(--dim); margin-top: 3px; padding-left: 2.5ch; text-indent: -2.5ch;
+    white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px;
+  }
+  .ev.assistant > .m, .ev.say > .m { color: var(--blue); }
+  .ev.error > .m, .ev.error > .x { color: var(--red); }
+  .ev-ts { color: var(--dimmer); font-size: 11.5px; margin-left: 8px; font-weight: 400; }
+  .empty { color: var(--dimmer); padding: 36px 0; text-align: center; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 13px 15px; }
+  .card-k { font-size: 12px; color: var(--dim); }
+  .card-v { font-size: 17px; font-weight: 700; margin-top: 4px; color: var(--fg); }
+  .card-s { font-size: 12px; color: var(--dimmer); margin-top: 4px; }
+  .bar { height: 6px; border-radius: 999px; background: var(--chip); margin-top: 8px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--orange); border-radius: 999px; }
+  .bar.ok > i { background: var(--green); }
+
+  .sec-title { font-size: 13px; font-weight: 700; color: var(--fg); margin: 20px 0 8px; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .row {
+    display: flex; justify-content: space-between; gap: 12px; padding: 9px 14px;
+    border-bottom: 1px solid var(--line-soft); font-size: 13px;
+  }
+  .row:last-child { border-bottom: 0; }
+  .row-dim { color: var(--dim); }
+
+  .foot {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 9;
+    background: var(--bg); border-top: 1px solid var(--line);
+    padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .foot-inner {
+    max-width: 1020px; margin: 0 auto; display: flex; align-items: center; gap: 10px;
+    font-size: 12px; color: var(--dim);
+  }
+  .composer {
+    display: flex; gap: 8px; flex: 1;
+  }
+  .composer input {
+    flex: 1; height: 34px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--inset); color: var(--fg); padding: 0 12px; font: inherit; font-size: 13px;
+  }
+  .composer button {
+    height: 34px; padding: 0 14px; border: 0; border-radius: 8px;
+    background: var(--orange); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+  }
 </style>
 </head>
 <body>
-<main>
-  <h1>AgentBox Live</h1>
-  <div class="sub" id="updated">Loading...</div>
-  <div class="grid" id="metrics"></div>
-  <h2>Active Windows</h2>
-  <div class="list" id="windows">Idle</div>
-  <h2>Background Watchers (waitfor)</h2>
-  <div class="list" id="watchers">None</div>
-  <h2>Session Stream</h2>
-  <div class="tabs" id="tabs"></div>
-  <div class="list" id="stream">Select a window stream above.</div>
-</main>
+  <header class="topbar">
+    <span class="brand">AgentBox</span>
+    <nav class="tabs" id="tabs"></nav>
+    <div class="right-tools">
+      <span class="meta-pill" id="mem-pill">RAM ...</span>
+      <button class="btn-icon" id="theme-btn" type="button">Theme</button>
+    </div>
+  </header>
+
+  <main class="container" id="main"></main>
+
+  <footer class="foot">
+    <div class="foot-inner" id="footer"></div>
+  </footer>
+
 <script>
-let activeStream = "";
-function esc(s){ return String(s||"").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
-async function refresh(){
-  const r = await fetch("/api/status");
-  const d = await r.json();
-  document.getElementById("updated").textContent = "Updated " + d.ts + " · heavy: " + d.heavy;
-  const m = d.memory;
-  document.getElementById("metrics").innerHTML = [
-    ["Memory", m.used_mb + " / " + m.total_mb + " MB (avail " + m.avail_mb + " MB)"],
-    ["Swap", m.swap_used_mb + " / " + m.swap_total_mb + " MB"],
-    ["Load / Temp", d.load + " · " + d.temp],
-    ["Disk", d.disk.used_gb + " / " + d.disk.total_gb + " GB"]
-  ].map(([k,v]) => `<div class="card"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join("");
+const params = new URLSearchParams(location.search);
+let activeTab = params.get("tab") || "";
+let lastSnap = null;
 
-  const w = d.active_windows || [];
-  document.getElementById("windows").innerHTML = w.length
-    ? w.map(x => `<div class="row"><strong>${esc(x.win)}</strong> (${esc(x.agent)}, ${esc(x.elapsed_sec)}s) — ${esc(x.prompt_preview)}</div>`).join("")
-    : "No active agent turns.";
-
-  const wt = d.watchers || [];
-  document.getElementById("watchers").innerHTML = wt.length
-    ? wt.map(x => `<div class="row"><strong>${esc(x.name)}</strong> [${esc(x.win || "bg")}] (${esc(x.elapsed_min)}m) — ${esc(x.note || (x.cmd||[]).join(" "))}</div>`).join("")
-    : "No active background watchers.";
-
-  const streams = d.streams || [];
-  if (!activeStream && streams.length) activeStream = streams[0];
-  document.getElementById("tabs").innerHTML = streams.map(s =>
-    `<button class="tab ${s===activeStream?"active":""}" onclick="selectStream('${esc(s)}')">${esc(s)}</button>`
-  ).join("");
-  if (activeStream) await loadStream(activeStream);
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 }
-async function selectStream(name){ activeStream = name; await refresh(); }
-async function loadStream(name){
-  const r = await fetch("/api/stream?win=" + encodeURIComponent(name));
+
+function toggleTheme() {
+  const isLight = document.documentElement.getAttribute("data-theme") === "light";
+  if (isLight) {
+    document.documentElement.removeAttribute("data-theme");
+    localStorage.setItem("agentbox-theme", "dark");
+  } else {
+    document.documentElement.setAttribute("data-theme", "light");
+    localStorage.setItem("agentbox-theme", "light");
+  }
+  updateThemeLabel();
+}
+function updateThemeLabel() {
+  const isLight = document.documentElement.getAttribute("data-theme") === "light";
+  document.getElementById("theme-btn").textContent = isLight ? "Dark" : "Light";
+}
+document.getElementById("theme-btn").addEventListener("click", toggleTheme);
+updateThemeLabel();
+
+function selectTab(name) {
+  activeTab = name;
+  render();
+}
+
+function renderTabs(snap) {
+  const tabs = [];
+  for (const w of (snap.window_tabs || [])) {
+    tabs.push({ id: w.name, label: w.name, dot: w.state });
+  }
+  tabs.push({ id: "status", label: "status", dot: "" });
+
+  if (!activeTab) {
+    activeTab = (snap.window_tabs && snap.window_tabs.length) ? snap.window_tabs[0].name : "status";
+  }
+
+  document.getElementById("tabs").innerHTML = tabs.map(t => {
+    const dot = t.dot ? `<i class="dot ${esc(t.dot)}"></i>` : "";
+    return `<button class="tab ${t.id === activeTab ? "active" : ""}" onclick="selectTab('${esc(t.id)}')">${dot}${esc(t.label)}</button>`;
+  }).join("");
+
+  const m = snap.memory || {};
+  document.getElementById("mem-pill").textContent = `${m.used_mb || 0}/${m.total_mb || 0}M · ${snap.temp || ""}`;
+}
+
+function renderStatusView(snap) {
+  const m = snap.memory || {};
+  const memPct = m.total_mb ? Math.min(100, Math.round(m.used_mb / m.total_mb * 100)) : 0;
+  const swapPct = m.swap_total_mb ? Math.min(100, Math.round(m.swap_used_mb / m.swap_total_mb * 100)) : 0;
+  const d = snap.disk || {};
+  const diskPct = d.total_gb ? Math.min(100, Math.round(d.used_gb / d.total_gb * 100)) : 0;
+
+  const procs = (snap.top_procs || []).map(p => {
+    const tag = p.count > 1 ? `${p.count} procs` : `pid ${p.pid}`;
+    return `<div class="row"><span><strong>${esc(p.name)}</strong> <span class="row-dim">${esc(tag)}</span></span><span>${esc(p.rss_mb)} MB · CPU ${esc(p.cpu)}%</span></div>`;
+  }).join("") || `<div class="row row-dim">No process data</div>`;
+
+  const wins = (snap.active_windows || []).map(w =>
+    `<div class="row"><span><strong>${esc(w.win)}</strong> (${esc(w.agent)}) — ${esc(w.prompt_preview)}</span><span class="row-dim">${esc(w.elapsed_sec)}s</span></div>`
+  ).join("") || `<div class="row row-dim">All agent windows idle</div>`;
+
+  const watchers = (snap.watchers || []).map(w =>
+    `<div class="row"><span><strong>${esc(w.name)}</strong> [${esc(w.win || "bg")}] — ${esc(w.note || (w.cmd || []).join(" "))}</span><span class="row-dim">${esc(w.elapsed_min)}m</span></div>`
+  ).join("") || `<div class="row row-dim">No active waitfor watchers</div>`;
+
+  document.getElementById("main").innerHTML = `
+    <div class="stream-head">
+      <span>Host Telemetry · Uptime ${esc(snap.uptime)}</span>
+      <span>Updated ${esc(snap.ts)}</span>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="card-k">Memory</div>
+        <div class="card-v">${esc(m.used_mb)} / ${esc(m.total_mb)} MB</div>
+        <div class="card-s">Available ${esc(m.avail_mb)} MB (${memPct}% used)</div>
+        <div class="bar ${memPct < 75 ? "ok" : ""}"><i style="width:${memPct}%"></i></div>
+      </div>
+      <div class="card">
+        <div class="card-k">Swap</div>
+        <div class="card-v">${esc(m.swap_used_mb)} / ${esc(m.swap_total_mb)} MB</div>
+        <div class="card-s">${swapPct}% allocated</div>
+        <div class="bar ok"><i style="width:${swapPct}%"></i></div>
+      </div>
+      <div class="card">
+        <div class="card-k">CPU Load &amp; Thermal</div>
+        <div class="card-v">${esc(snap.load)}</div>
+        <div class="card-s">SoC temp ${esc(snap.temp)}</div>
+      </div>
+      <div class="card">
+        <div class="card-k">Root Disk</div>
+        <div class="card-v">${esc(d.used_gb)} / ${esc(d.total_gb)} GB</div>
+        <div class="card-s">${diskPct}% used · heavy: ${esc(snap.heavy)}</div>
+        <div class="bar ok"><i style="width:${diskPct}%"></i></div>
+      </div>
+    </div>
+    <div class="sec-title">Active Agent Windows</div>
+    <div class="box">${wins}</div>
+    <div class="sec-title">Background Watchers (waitfor)</div>
+    <div class="box">${watchers}</div>
+    <div class="sec-title">Top Processes by RSS</div>
+    <div class="box">${procs}</div>
+  `;
+}
+
+function renderEvent(ev) {
+  const t = ev.type || "say";
+  const ts = ev.ts ? `<span class="ev-ts">${esc(ev.ts.slice(11, 19))}</span>` : "";
+  if (t === "user") {
+    return `<div class="ev user"><span class="m">&gt;</span><span class="x">${esc(ev.text)}${ts}</span></div>`;
+  }
+  if (t === "think") {
+    return `<div class="ev think"><span class="m">·</span><span class="x">${esc(ev.text)}</span></div>`;
+  }
+  if (t === "tool") {
+    const errCls = ev.ok === false ? " err" : "";
+    const out = ev.output ? `<div class="t-out">⎿  ${esc(ev.output)}</div>` : "";
+    return `<div class="ev tool${errCls}"><span class="m">●</span><span class="x"><span class="t-name">${esc(ev.tool || "Bash")}</span>(<span class="t-arg">${esc(ev.args || "")}</span>)${ts}</span>${out}</div>`;
+  }
+  if (t === "error") {
+    return `<div class="ev error"><span class="m">✕</span><span class="x">${esc(ev.text)}${ts}</span></div>`;
+  }
+  return `<div class="ev assistant"><span class="m">●</span><span class="x">${esc(ev.text)}${ts}</span></div>`;
+}
+
+async function renderStreamView(snap, win) {
+  const r = await fetch("/api/stream?win=" + encodeURIComponent(win));
   const evs = await r.json();
-  document.getElementById("stream").innerHTML = evs.length
-    ? evs.map(e => `<div class="msg ${esc(e.type)}"><div class="meta">${esc(e.ts)} · ${esc(e.type)} (${esc(e.agent||"")})</div>${esc(e.text)}</div>`).join("")
-    : "Empty stream.";
+  const active = (snap.active_windows || []).find(w => w.win === win);
+  const badge = active ? `working (${active.elapsed_sec}s · ${active.agent})` : "idle";
+  const body = evs.length ? evs.map(renderEvent).join("") : `<div class="empty">No events yet for window "${esc(win)}".</div>`;
+  document.getElementById("main").innerHTML = `
+    <div class="stream-head">
+      <span>Window <strong>#${esc(win)}</strong> · ${esc(badge)}</span>
+      <span>heavy: ${esc(snap.heavy)}</span>
+    </div>
+    ${body}
+  `;
 }
+
+function renderFooter(snap) {
+  const f = document.getElementById("footer");
+  if (snap.allow_send && activeTab && activeTab !== "status") {
+    f.innerHTML = `
+      <form class="composer" onsubmit="sendPrompt(event)">
+        <input id="prompt-in" type="text" placeholder="Send prompt to #${esc(activeTab)}..." autocomplete="off">
+        <button type="submit">Send</button>
+      </form>`;
+  } else {
+    const wc = (snap.watchers || []).length;
+    const mode = snap.allow_send ? "Interactive mode (--allow-send)" : "Read-only mode (pass --allow-send for web chat)";
+    f.innerHTML = `<span>heavy: ${esc(snap.heavy)}</span><span>·</span><span>watchers: ${wc}</span><span>·</span><span>${mode}</span>`;
+  }
+}
+
+async function sendPrompt(e) {
+  e.preventDefault();
+  const inp = document.getElementById("prompt-in");
+  const text = (inp.value || "").trim();
+  if (!text) return;
+  inp.value = "";
+  await fetch("/api/send", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ win: activeTab, prompt: text })
+  });
+  await refresh();
+}
+
+async function render() {
+  if (!lastSnap) return;
+  renderTabs(lastSnap);
+  if (activeTab === "status") {
+    renderStatusView(lastSnap);
+  } else {
+    await renderStreamView(lastSnap, activeTab);
+  }
+  renderFooter(lastSnap);
+}
+
+async function refresh() {
+  const r = await fetch("/api/status");
+  lastSnap = await r.json();
+  await render();
+}
+
 refresh();
-setInterval(refresh, 4000);
+setInterval(() => {
+  if (!document.hidden) refresh();
+}, 3000);
 </script>
 </body>
 </html>
@@ -221,7 +566,7 @@ setInterval(refresh, 4000);
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
-        return  # Keep stdout clean
+        return
 
     def _send(self, code: int, content_type: str, body: bytes):
         self.send_response(code)
@@ -245,14 +590,45 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._send(404, "text/plain; charset=utf-8", b"Not Found")
 
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/send":
+            if not ALLOW_SEND:
+                self._send(403, "application/json", b'{"error":"read-only mode"}')
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(min(length, 65536))
+            try:
+                body = json.loads(raw.decode("utf-8"))
+                win = str(body.get("win", "")).strip()
+                prompt = str(body.get("prompt", "")).strip()
+                agent = str(body.get("agent", win)).strip()
+                if not re.fullmatch(r"[\w.-]+", win) or not prompt:
+                    raise ValueError("invalid win or prompt")
+            except Exception as exc:
+                self._send(400, "application/json", json.dumps({"error": str(exc)}).encode("utf-8"))
+                return
+            runner = BIN_DIR / "agent-runner"
+            subprocess.Popen(
+                [sys.executable, str(runner), "--agent", agent, "--win", win, "--wait", "0", prompt],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            self._send(202, "application/json", b'{"status":"accepted"}')
+        else:
+            self._send(404, "text/plain; charset=utf-8", b"Not Found")
+
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    global ALLOW_SEND
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="Port (default: 8765)")
+    parser.add_argument("--allow-send", action="store_true", help="Enable interactive prompt sending from the web UI")
     args = parser.parse_args(argv)
+    ALLOW_SEND = args.allow_send
     server = ThreadingHTTPServer((args.host, args.port), Handler)
-    print(f"AgentBox Live listening on http://{args.host}:{args.port} (state: {STATE_DIR})")
+    print(f"AgentBox Live listening on http://{args.host}:{args.port} (state: {STATE_DIR}, allow_send={ALLOW_SEND})")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

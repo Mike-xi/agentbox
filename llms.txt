@@ -11,7 +11,7 @@ AgentBox wraps your existing CLI agent subscriptions (Claude Code, Gemini / Anti
 - `waitfor`: Detached event-driven background watcher (`--until`, `--fail`, `--change`) that replaces wasteful `sleep` polling and fires a pluggable callback hook (WeChat via `cc-connect`, Telegram, Feishu/Lark, Slack, or custom webhook).
 - `agent-sync`: Content-diff atomic synchronizer sharing one `AGENTS.md`, `MEMORY.md`, and `skills/` directory across all isolated CLI workspaces without busting prompt caches.
 - `btw`: Stateless side-question CLI that never interrupts or pollutes an active session.
-- `boxcheck` & `boxlive`: Zero-network single-screen host health check and a ~15 MB stdlib local web dashboard (`:8765`, Tailscale-friendly).
+- `boxcheck` & `boxlive`: Zero-network single-screen host health check and a ~15 MB stdlib Claude-Code-style live web console (`:8765`, Tailscale-friendly) with multi-window tool-call streaming, dark/warm-light themes, mobile UI, `#status` live hardware/process dashboard, and optional `--allow-send` interactive composer.
 - `scripts/privacy-audit.py`: Static scanner checking repositories for leaked keys, tokens, emails, private IPs, and hardcoded home paths.
 
 ## Quick Install

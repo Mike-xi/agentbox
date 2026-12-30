@@ -19,19 +19,29 @@ Modern multi-agent desktop IDEs (like Orca or Electron-based orchestrators) expe
 - **Foreground/Background Handoff (`O_EXCL` atomic claim)** — built for IM bridges with strict reply timeouts (~180 s). Fast turns return synchronously; slow turns detach cleanly and push the final answer via a pluggable hook without ever double-sending.
 - **Zero Sleep-Polling (`waitfor`)** — replace wasteful agent `sleep` loops with a detached OS watcher (`--until`, `--fail`, `--change`) that wakes your agent when CI, cloud GPU renders, or downloads finish.
 - **Shared Brain Across Vendors (`agent-sync`)** — maintain one `AGENTS.md` + `MEMORY.md` + `skills/` folder and atomically content-diff sync it across every agent's isolated workspace (preserving file mtimes so prompt caches stay warm).
+- **Built-in `boxlive` Terminal Web Console (~15 MB RAM)** — Claude-Code-inspired live web UI in pure Python stdlib: multi-window tabs with live working/idle dots, `● Tool(args)` + `⎿ output` streaming, `#status` real-time RAM/Swap/Temp/Disk & top-RSS process monitor, dark & warm-paper light themes, mobile-responsive layout over Tailscale, and optional interactive web chat (`--allow-send`).
 - **Hackable & Zero Dependencies** — pure Bash + Python 3 standard library. No Electron, no Docker required, no forced cloud account. Read or modify any tool in 5 minutes.
 
-## Live Screenshots (Sanitized)
+## Live Screenshots (`boxlive` Running on a 2 GB ARM64 Box)
 
-### 1. Mobile IM Multi-Agent Workflow (WeChat / Telegram / Feishu via Bridge)
-Switch between Claude Code, Gemini (`agy`), DeepSeek (`dsh`), and Codex from one chat, run `/check` and `/btw` side questions, and rely on 150 s background handoff + `waitfor` callbacks:
+Every screenshot below is captured directly from a real `agentbox web --allow-send` instance running on a 2 GB RAM ARM64 Debian 13 host (zero mockups, sanitized paths only).
 
-![Sanitized multi-agent mobile messenger workflow](./docs/assets/wechat-demo.png)
+### 1. Multi-Window Terminal Stream (Dark Theme)
+Switch between agent windows (`#d`, `#g`, etc.) with live status dots, inspect thinking blocks and `● Tool(...)` / `⎿ output` traces in real time, and send prompts directly from the bottom composer:
 
-### 2. `boxlive` — Zero-Dependency Local Web Dashboard (~15 MB RAM)
-Actual screenshot captured directly from `agentbox web` running on a 2 GB ARM64 Debian 13 box (real memory/CPU/thermal telemetry + sanitized session stream):
+![boxlive multi-window terminal stream](./docs/assets/boxlive-stream.png)
 
-![boxlive dashboard running on a 2 GB ARM64 Linux box](./docs/assets/boxlive-dashboard.png)
+### 2. Real-Time `#status` Hardware & Process Monitor
+Live RAM, Swap, CPU load, SoC temperature, disk usage, `heavy` lock state, active `waitfor` watchers, and top memory processes straight from `/proc`:
+
+![boxlive live hardware status dashboard](./docs/assets/boxlive-status.png)
+
+### 3. Mobile-Responsive View Over Tailscale (Warm-Paper Light Theme)
+Built-in dark (`#0c0c0c`) and warm-paper light (`#faf9f5`) themes with touch-friendly tabs so you can monitor or steer agents from your phone browser with zero extra app install:
+
+<p align="center">
+  <img src="./docs/assets/boxlive-mobile.png" alt="boxlive mobile warm-paper light theme" width="360" />
+</p>
 
 ## Architecture
 
