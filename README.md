@@ -31,13 +31,13 @@ Switch between agent windows (`#d`, `#g`, etc.) with live status dots, inspect t
 
 ![boxlive multi-window terminal stream](./docs/assets/boxlive-stream.png)
 
-### 2. Real-Time `#status` Hardware & Process Monitor
-Live RAM, Swap, CPU load, SoC temperature, disk usage, `heavy` lock state, active `waitfor` watchers, and top memory processes straight from `/proc`:
+### 2. Real-Time `#status` Hardware & Telemetry Dashboard (Warm-Paper Light Theme)
+360° SVG ring gauges (CPU, Memory with purple `zram` compression arc, SoC Temp, Storage), Load / Network / Uptime tiles, Top processes with micro-bars, and live 24-hour SVG sparklines sampled directly from `/proc` and `/sys`:
 
 ![boxlive live hardware status dashboard](./docs/assets/boxlive-status.png)
 
-### 3. Mobile-Responsive View Over Tailscale (Warm-Paper Light Theme)
-Built-in dark (`#0c0c0c`) and warm-paper light (`#faf9f5`) themes with touch-friendly tabs so you can monitor or steer agents from your phone browser with zero extra app install:
+### 3. Mobile-Responsive View Over Tailscale
+Built-in warm-paper light (`#faf9f5`) and dark glass (`#0c0c0c`) themes with touch-friendly tabs so you can monitor 2×2 gauges or steer agents from your phone browser with zero extra app install:
 
 <p align="center">
   <img src="./docs/assets/boxlive-mobile.png" alt="boxlive mobile warm-paper light theme" width="360" />

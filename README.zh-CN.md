@@ -21,13 +21,13 @@
 
 ![boxlive 多窗口实时终端会话流](./docs/assets/boxlive-stream.png)
 
-### 2. `#status` 实时硬件与内存进程看板
-直读 `/proc` 展示真实内存、Swap、负载、SoC 温度、磁盘、`heavy` 重活锁、`waitfor` 后台监控与内存占用 Top 进程：
+### 2. `#status` 实时硬件表盘与趋势监控（暖纸白浅色主题）
+360° 环形表盘（CPU、内存 + 紫色 `zram` 压缩段、SoC 温度、存储）、负载/实时网速/运行时长磁贴、内存占用 Top 进程微条，以及直采 `/proc` 与 `/sys` 的 24 小时 SVG 曲线图：
 
 ![boxlive 2GB ARM64 盒子实时硬件监控面板](./docs/assets/boxlive-status.png)
 
-### 3. 手机浏览器原生适配（暖白浅色主题，配合 Tailscale 随时看）
-内置深黑（`#0c0c0c`）与暖纸白（`#faf9f5`）双主题，无需额外装手机 App，打开浏览器即可监控和遥控：
+### 3. 手机浏览器原生适配（配合 Tailscale 随时看）
+内置暖纸白（`#faf9f5`）与深黑玻璃（`#0c0c0c`）双主题，手机端自动切换为 2×2 环形表盘与单列磁贴，无需额外装 App：
 
 <p align="center">
   <img src="./docs/assets/boxlive-mobile.png" alt="boxlive 手机端暖白浅色主题实机截图" width="360" />
