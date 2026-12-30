@@ -1,0 +1,159 @@
+# AgentBox
+
+**Lightweight multi-CLI AI agent orchestration toolkit built for 2 GB ARM64 home boxes, Raspberry Pis, and low-RAM Linux servers.**
+
+[中文文档 (README.zh-CN.md)](./README.zh-CN.md) · [Architecture](./docs/architecture.md) · [IM & WeChat Bridge Guide](./docs/im-integration.md) · [Low-RAM Survival Stack](./docs/low-ram-tips.md)
+
+---
+
+Modern multi-agent desktop IDEs (like Orca or Electron-based orchestrators) expect a Mac mini or a 16–32 GB laptop. **AgentBox** takes the opposite Unix-philosophy approach: tiny, zero-dependency Python & Bash tools (~15 MB footprint) that orchestrate **Claude Code**, **Gemini / Antigravity (`agy`)**, **DeepSeek Harness (`dsh`)**, **OpenAI Codex**, **OpenCode**, and **Factory Droid** side by side on a **$15, 2 GB RAM ARM64 TV box or low-end VPS** — driven from SSH, a local Web dashboard, or IM bridges (WeChat via `cc-connect`, Telegram, Feishu/Lark, webhooks).
+
+## Why AgentBox?
+
+- **Runs on 2 GB RAM without OOM-ing** — `heavy` serializes RAM/CPU spikes (`ffmpeg`, LaTeX, Chromium, LibreOffice, builds) via `flock`; `agent-runner` guards against low `MemAvailable` and supports Linux `oom_score_adj` priority tuning.
+- **Bring Your Own Subscriptions (BYOS)** — wraps the official CLI agents you already pay for instead of locking you into one vendor or proprietary runtime.
+- **Foreground/Background Handoff (`O_EXCL` atomic claim)** — built for IM bridges with strict reply timeouts (~180 s). Fast turns return synchronously; slow turns detach cleanly and push the final answer via a pluggable hook without ever double-sending.
+- **Zero Sleep-Polling (`waitfor`)** — replace wasteful agent `sleep` loops with a detached OS watcher (`--until`, `--fail`, `--change`) that wakes your agent when CI, cloud GPU renders, or downloads finish.
+- **Shared Brain Across Vendors (`agent-sync`)** — maintain one `AGENTS.md` + `MEMORY.md` + `skills/` folder and atomically content-diff sync it across every agent's isolated workspace (preserving file mtimes so prompt caches stay warm).
+- **Hackable & Zero Dependencies** — pure Bash + Python 3 standard library. No Electron, no Docker required, no forced cloud account. Read or modify any tool in 5 minutes.
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph Entry["Interfaces (Pluggable)"]
+    cli["SSH / Terminal"]
+    im["IM Bridge (cc-connect / WeChat / Telegram / Feishu / Webhook)"]
+    web["boxlive (Zero-dep Local Web UI :8765)"]
+  end
+
+  subgraph Core["AgentBox Toolkit (~15 MB, Pure Bash + Python stdlib)"]
+    runner["agent-runner (Multi-window · 150s Handoff · O_EXCL Claim)"]
+    sync["agent-sync (Content-Diff AGENTS.md · MEMORY.md · skills/)"]
+    heavy["heavy (flock Serial RAM Guard)"]
+    waitfor["waitfor (Event-Driven Watcher -> Hook)"]
+    btw["btw (Stateless Side Question)"]
+    check["boxcheck (Zero-Network Health Check)"]
+  end
+
+  subgraph Agents["Isolated CLI Agent Workspaces (BYOS)"]
+    a1["Claude Code"]
+    a2["Gemini / Antigravity (agy)"]
+    a3["DeepSeek Harness (dsh)"]
+    a4["Codex / OpenCode / Droid"]
+  end
+
+  cli --> Core
+  im --> runner
+  im --> check
+  im --> btw
+  web --> Core
+
+  runner --> Agents
+  sync --> Agents
+  Agents --> heavy
+  Agents --> waitfor
+  waitfor -. wake hook .-> im
+```
+
+## Quick Start
+
+```bash
+git clone https://github.com/Mike-xi/agentbox.git
+cd agentbox
+./install.sh
+
+# Check detected CLI agents and environment
+agentbox doctor
+
+# Single-screen host & agent health check
+agentbox status
+
+# Edit your agent profiles & notification hook
+nano ~/.agentbox/config.toml
+
+# Sync shared AGENTS.md, MEMORY.md, and skills/ into all configured workspaces
+agentbox sync --verbose
+```
+
+## Core Commands
+
+### 1. `heavy` — Serialize RAM/CPU Spikes
+```bash
+# Prefix any memory-hungry command across concurrent agent windows
+heavy ffmpeg -i input.mp4 -c:v libx264 output.mp4
+
+# Check whether another agent is currently holding the heavy lock
+heavy --status
+```
+
+### 2. `waitfor` — Event-Driven Background Watcher
+```bash
+# Watch a long-running CI run or remote GPU render, then fire your notify hook
+waitfor render-job \
+  --until "DONE" \
+  --fail "Traceback|ERROR" \
+  --every 2m \
+  --max 3h \
+  --note "Download output.mp4 and notify user" \
+  -- ssh gpu-host "tail -n 5 /tmp/render.log"
+
+waitfor list
+waitfor stop render-job
+```
+
+### 3. `agent-sync` — Cross-Agent Shared Memory & Skills
+```bash
+# Keep Claude, Gemini, DeepSeek, Codex, OpenCode workspaces in sync
+# without invalidating prompt caches (writes only when content bytes change)
+agentbox sync --verbose
+```
+
+### 4. `agent-runner` — Managed Multi-Window Runner with Background Handoff
+```bash
+# Waits up to 150s synchronously; if still running, detaches cleanly and pushes via hook
+agentbox run --agent deepseek --win d "Summarize git log for the past week"
+
+# Inspect status, stop, or view recent JSONL stream
+agentbox run --win d --status
+agentbox run --win d --history 20
+agentbox run --win d --stop
+```
+
+### 5. `btw` — Stateless Side Question
+```bash
+# Ask a quick side question without interrupting or polluting your main session
+agentbox btw "What does flock -n return when the lock is already held?"
+```
+
+### 6. `boxcheck` & `boxlive` — Status & Local Web Dashboard
+```bash
+# Plain-text single-screen status (clean on mobile IM)
+agentbox status
+
+# Start zero-dependency web dashboard on localhost (or bind your Tailscale IP)
+agentbox web --host 127.0.0.1 --port 8765
+```
+
+## How Does AgentBox Compare to Orca / OpenClaw?
+
+- **Orca (`stablyai/orca`)** is a feature-rich desktop IDE (Electron) with Git worktree isolation, visual diff review, and mobile apps — awesome on a Mac/PC with 16+ GB RAM when doing heavy multi-worktree software engineering.
+- **AgentBox** is a featherweight **Unix shell toolkit** designed for **2 GB ARM64 boxes, headless VPSs, and IM-first personal assistants** where every megabyte counts and you want 100% control over every script. They complement each other well: run AgentBox 24/7 on your low-power box, and use Orca on your laptop when coding big repos.
+
+## Security & Privacy
+
+AgentBox includes a built-in static privacy & secret scanner (`scripts/privacy-audit.py`) to help ensure you never accidentally push API keys, tokens, private IPs, or personal paths when sharing your own setup:
+
+```bash
+python3 scripts/privacy-audit.py .
+```
+
+## Testing
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## License
+
+[MIT](./LICENSE)

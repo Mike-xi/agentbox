@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# Local runtime state & secrets
+.env
+.env.*
+config.toml
+*.local.toml
+*.lock
+*.pid
+*.sock
+*.log
+*.jsonl
+state/
+data/
+logs/
+tmp/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/

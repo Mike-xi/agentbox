@@ -1,0 +1,97 @@
+# AgentBox（中文文档）
+
+**面向 2 GB 内存 ARM64 盒子、树莓派与低配 Linux 服务器的多平台 CLI Agent 轻量调度工具箱。**
+
+[English README](./README.md) · [架构设计](./docs/architecture.md) · [微信 / IM 通道接入指南](./docs/im-integration.md) · [2GB 低配机轻量工具栈](./docs/low-ram-tips.md)
+
+---
+
+现在主流的多 Agent 编排平台（如 Orca 等 Electron 桌面端）大多面向 Mac mini 或 16GB+ 内存的电脑。**AgentBox** 走的是完全相反的 **Unix 小工具组合路线**：零第三方依赖（纯 Bash + Python 标准库，常驻仅 ~15 MB 内存），让你在一台几十块钱的 **2 GB 内存 ARM64 电视盒子（如斐讯 N1）或低配 VPS** 上，稳定并行托管 **Claude Code、Gemini / Antigravity (`agy`)、DeepSeek Harness (`dsh`)、OpenAI Codex、OpenCode、Factory Droid** 等多平台 CLI Agent，并通过 SSH、本地 Web 面板或微信 / Telegram / 飞书等 IM 桥接随时遥控。
+
+## 核心亮点
+
+1. **2 GB 低内存防爆机制（`heavy` + 内存守卫）**
+   - `heavy` 用 `flock` 把吃内存/CPU 的重活（`ffmpeg`、LaTeX、LibreOffice、Chromium、TTS、编译）跨窗口自动排队，彻底告别多窗口并发 OOM。
+   - `agent-runner` 内置 `/proc/meminfo` 可用内存检查与 Linux `oom_score_adj` 优先级控制。
+2. **自带订阅（BYOS），不锁死厂商**
+   - 直接驱动你本机已登录的官方 CLI Agent，把不同厂商的模型统一放进一套窗口路由体系里。
+3. **150 秒前台 / 后台无缝交接（`O_EXCL` 原子抢占）**
+   - 专门解决微信/IM 桥接的命令超时限制：150 秒内答完直接同步回复；超时自动切后台继续跑，完成后通过可插拔 Webhook / `cc-connect` 推送结果，并用 `O_EXCL` 锁文件保证绝不重复发两遍。
+4. **告别死等轮询（`waitfor`）**
+   - 后台盯住任何远程渲染、云端 GPU 任务或 GitHub Actions CI（支持 `--until` / `--fail` / `--change`），条件满足自动触发回调唤醒，不白烧 Agent 轮次。
+5. **跨平台共享记忆与技能库（`agent-sync`）**
+   - 一份 `AGENTS.md` + `MEMORY.md` + `skills/`，按内容比对原子同步给 Claude / Gemini / DeepSeek / Codex / OpenCode 等独立工作区（内容未变不改 `mtime`，防止 Prompt Cache 失效）。
+6. **高度可魔改、零重型依赖**
+   - 每个工具都是几百行清晰脚本，没有任何闭源黑盒或强制云账号，几分钟就能按自己的习惯改出顺手功能。
+
+## 快速上手
+
+```bash
+git clone https://github.com/Mike-xi/agentbox.git
+cd agentbox
+./install.sh
+
+# 1. 检查本机已安装的 CLI Agent 与依赖
+agentbox doctor
+
+# 2. 查看一屏主机与 Agent 健康状态（纯文本，适合手机 IM 阅读）
+agentbox status
+
+# 3. 编辑你的 Agent 配置与回调钩子
+nano ~/.agentbox/config.toml
+
+# 4. 将主工作区的规则、MEMORY.md 和 skills 同步到各 Agent 工作区
+agentbox sync --verbose
+```
+
+## 常用命令一览
+
+- **重活排队防 OOM**：
+  ```bash
+  heavy ffmpeg -i in.mp4 -c:v libx264 out.mp4
+  heavy --status
+  ```
+- **后台盯任务并自动回调**：
+  ```bash
+  waitfor gpu-render --until "DONE" --fail "Error|Traceback" --every 2m --max 3h \
+    --note "拉取成片并通知我" -- ssh gpu-box "tail -n 5 /tmp/job.log"
+  waitfor list
+  waitfor stop gpu-render
+  ```
+- **在托管窗口里运行任意 CLI Agent**：
+  ```bash
+  agentbox run --agent deepseek --win d "总结最近一周的提交记录"
+  agentbox run --win d --status
+  agentbox run --win d --history 20
+  ```
+- **不打断主任务的无状态旁路提问**：
+  ```bash
+  agentbox btw "GNU sort 怎么按第 2 列数字倒序排？"
+  ```
+- **零依赖本地状态与会话直播面板（支持 Tailscale 手机访问）**：
+  ```bash
+  agentbox web --host 127.0.0.1 --port 8765
+  ```
+
+## 与 Orca / OpenClaw 的定位区别
+
+- **Orca** 适合在 16GB+ 内存的电脑上做多 Git Worktree 并行写代码与 Diff 审阅。
+- **AgentBox** 适合部署在 **2 GB 内存 ARM64 盒子 / 树莓派 / 低配 VPS** 上做 24 小时常驻个人助理与多平台 CLI 调度壳，极度省内存且完全开放定制。两者完全可以互补：日常常驻交给盒子上的 AgentBox，重度写大项目时在主力电脑上开 Orca。
+
+## 隐私与安全自检
+
+仓库内置静态脱敏扫描脚本，建议每次提交自己的魔改配置前运行一遍，防止误把密钥、私有 IP 或个人路径推上 GitHub：
+
+```bash
+python3 scripts/privacy-audit.py .
+```
+
+## 运行测试
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## 开源协议
+
+[MIT License](./LICENSE)
