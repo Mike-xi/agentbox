@@ -1,0 +1,33 @@
+# AgentBox
+
+> Lightweight, zero-dependency multi-CLI AI agent orchestration toolkit for 2 GB ARM64 boxes (Phicomm N1, Raspberry Pi, Orange Pi) and low-RAM Linux servers.
+
+AgentBox wraps your existing CLI agent subscriptions (Claude Code, Gemini / Antigravity `agy`, DeepSeek Harness `dsh`, OpenAI Codex, OpenCode, Factory Droid) in pure Bash + Python standard library (~15 MB footprint) so you can run multiple agents side by side on a 2 GB RAM host without OOM crashes.
+
+## Key Capabilities
+
+- `heavy`: `flock(1)` serial guard that queues RAM/CPU-heavy commands (`ffmpeg`, LaTeX, Chromium, LibreOffice) across concurrent agent windows.
+- `agent-runner`: Multi-window CLI wrapper with 150s foreground / detached background handoff (`O_EXCL` atomic claim preventing duplicate IM replies), Linux `oom_score_adj` / `MemAvailable` memory guard, and JSONL live stream logging.
+- `waitfor`: Detached event-driven background watcher (`--until`, `--fail`, `--change`) that replaces wasteful `sleep` polling and fires a pluggable callback hook (WeChat via `cc-connect`, Telegram, Feishu/Lark, Slack, or custom webhook).
+- `agent-sync`: Content-diff atomic synchronizer sharing one `AGENTS.md`, `MEMORY.md`, and `skills/` directory across all isolated CLI workspaces without busting prompt caches.
+- `btw`: Stateless side-question CLI that never interrupts or pollutes an active session.
+- `boxcheck` & `boxlive`: Zero-network single-screen host health check and a ~15 MB stdlib local web dashboard (`:8765`, Tailscale-friendly).
+- `scripts/privacy-audit.py`: Static scanner checking repositories for leaked keys, tokens, emails, private IPs, and hardcoded home paths.
+
+## Quick Install
+
+```bash
+git clone https://github.com/Mike-xi/agentbox.git
+cd agentbox
+./install.sh
+agentbox doctor
+```
+
+## Documentation
+
+- [README (English)](https://github.com/Mike-xi/agentbox/blob/main/README.md)
+- [README (中文)](https://github.com/Mike-xi/agentbox/blob/main/README.zh-CN.md)
+- [Architecture & 2 GB ARM64 Patterns](https://github.com/Mike-xi/agentbox/blob/main/docs/architecture.md)
+- [IM & WeChat / Telegram / Feishu Integration](https://github.com/Mike-xi/agentbox/blob/main/docs/im-integration.md)
+- [Low-RAM Survival Tool Stack](https://github.com/Mike-xi/agentbox/blob/main/docs/low-ram-tips.md)
+- [Example Config](https://github.com/Mike-xi/agentbox/blob/main/config.example.toml)

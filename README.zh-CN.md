@@ -1,12 +1,28 @@
 # AgentBox（中文文档）
 
+[![CI](https://github.com/Mike-xi/agentbox/actions/workflows/ci.yml/badge.svg)](https://github.com/Mike-xi/agentbox/actions/workflows/ci.yml)
+
 **面向 2 GB 内存 ARM64 盒子、树莓派与低配 Linux 服务器的多平台 CLI Agent 轻量调度工具箱。**
 
-[English README](./README.md) · [架构设计](./docs/architecture.md) · [微信 / IM 通道接入指南](./docs/im-integration.md) · [2GB 低配机轻量工具栈](./docs/low-ram-tips.md)
+[English README](./README.md) · [架构设计](./docs/architecture.md) · [微信 / IM 通道接入指南](./docs/im-integration.md) · [2GB 低配机轻量工具栈](./docs/low-ram-tips.md) · [llms.txt](./llms.txt)
+
+![AgentBox 架构与特性总览](./docs/assets/social-preview.png)
 
 ---
 
 现在主流的多 Agent 编排平台（如 Orca 等 Electron 桌面端）大多面向 Mac mini 或 16GB+ 内存的电脑。**AgentBox** 走的是完全相反的 **Unix 小工具组合路线**：零第三方依赖（纯 Bash + Python 标准库，常驻仅 ~15 MB 内存），让你在一台几十块钱的 **2 GB 内存 ARM64 电视盒子（如斐讯 N1）或低配 VPS** 上，稳定并行托管 **Claude Code、Gemini / Antigravity (`agy`)、DeepSeek Harness (`dsh`)、OpenAI Codex、OpenCode、Factory Droid** 等多平台 CLI Agent，并通过 SSH、本地 Web 面板或微信 / Telegram / 飞书等 IM 桥接随时遥控。
+
+## 实机效果预览（已脱敏）
+
+### 1. 手机 IM 多 Agent 协同交互（微信 / Telegram / 飞书均可接入）
+在同一个聊天框里用 `/check` 看 2 GB 盒子实时硬件状态、用 `/btw` 顺带提问不打断主窗口，长任务超过 150 秒自动转后台交付并由 `waitfor` 回调唤醒：
+
+![脱敏多 Agent 手机端交互效果](./docs/assets/wechat-demo.png)
+
+### 2. `boxlive` 本地零依赖 Web 状态与会话直播页（~15 MB 内存）
+直接截取自 2 GB ARM64 盒子上运行的 `agentbox web`（真实主机内存/负载/温度 + 脱敏会话流）：
+
+![2 GB ARM64 盒子实机 boxlive 面板截图](./docs/assets/boxlive-dashboard.png)
 
 ## 核心亮点
 

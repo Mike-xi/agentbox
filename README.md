@@ -1,8 +1,12 @@
 # AgentBox
 
+[![CI](https://github.com/Mike-xi/agentbox/actions/workflows/ci.yml/badge.svg)](https://github.com/Mike-xi/agentbox/actions/workflows/ci.yml)
+
 **Lightweight multi-CLI AI agent orchestration toolkit built for 2 GB ARM64 home boxes, Raspberry Pis, and low-RAM Linux servers.**
 
-[中文文档 (README.zh-CN.md)](./README.zh-CN.md) · [Architecture](./docs/architecture.md) · [IM & WeChat Bridge Guide](./docs/im-integration.md) · [Low-RAM Survival Stack](./docs/low-ram-tips.md)
+[中文文档 (README.zh-CN.md)](./README.zh-CN.md) · [Architecture](./docs/architecture.md) · [IM & WeChat Bridge Guide](./docs/im-integration.md) · [Low-RAM Survival Stack](./docs/low-ram-tips.md) · [llms.txt](./llms.txt)
+
+![AgentBox overview and architecture](./docs/assets/social-preview.png)
 
 ---
 
@@ -16,6 +20,18 @@ Modern multi-agent desktop IDEs (like Orca or Electron-based orchestrators) expe
 - **Zero Sleep-Polling (`waitfor`)** — replace wasteful agent `sleep` loops with a detached OS watcher (`--until`, `--fail`, `--change`) that wakes your agent when CI, cloud GPU renders, or downloads finish.
 - **Shared Brain Across Vendors (`agent-sync`)** — maintain one `AGENTS.md` + `MEMORY.md` + `skills/` folder and atomically content-diff sync it across every agent's isolated workspace (preserving file mtimes so prompt caches stay warm).
 - **Hackable & Zero Dependencies** — pure Bash + Python 3 standard library. No Electron, no Docker required, no forced cloud account. Read or modify any tool in 5 minutes.
+
+## Live Screenshots (Sanitized)
+
+### 1. Mobile IM Multi-Agent Workflow (WeChat / Telegram / Feishu via Bridge)
+Switch between Claude Code, Gemini (`agy`), DeepSeek (`dsh`), and Codex from one chat, run `/check` and `/btw` side questions, and rely on 150 s background handoff + `waitfor` callbacks:
+
+![Sanitized multi-agent mobile messenger workflow](./docs/assets/wechat-demo.png)
+
+### 2. `boxlive` — Zero-Dependency Local Web Dashboard (~15 MB RAM)
+Actual screenshot captured directly from `agentbox web` running on a 2 GB ARM64 Debian 13 box (real memory/CPU/thermal telemetry + sanitized session stream):
+
+![boxlive dashboard running on a 2 GB ARM64 Linux box](./docs/assets/boxlive-dashboard.png)
 
 ## Architecture
 
@@ -138,7 +154,17 @@ agentbox web --host 127.0.0.1 --port 8765
 ## How Does AgentBox Compare to Orca / OpenClaw?
 
 - **Orca (`stablyai/orca`)** is a feature-rich desktop IDE (Electron) with Git worktree isolation, visual diff review, and mobile apps — awesome on a Mac/PC with 16+ GB RAM when doing heavy multi-worktree software engineering.
-- **AgentBox** is a featherweight **Unix shell toolkit** designed for **2 GB ARM64 boxes, headless VPSs, and IM-first personal assistants** where every megabyte counts and you want 100% control over every script. They complement each other well: run AgentBox 24/7 on your low-power box, and use Orca on your laptop when coding big repos.
+- **OpenClaw** is a full autonomous agent runtime and gateway with its own plugin ecosystem.
+- **AgentBox** is a featherweight **Unix shell toolkit** (~15 MB RAM, zero external dependencies) designed for **2 GB ARM64 boxes (Phicomm N1, Raspberry Pi, Orange Pi), headless VPSs, and IM-first personal assistants** where every megabyte counts and you want 100% control over every script. They complement each other well: run AgentBox 24/7 on your low-power box, and use Orca on your laptop when coding large repos.
+
+## Frequently Asked Questions (FAQ)
+
+- **Can this really run Claude Code + Gemini + DeepSeek on a 2 GB RAM Raspberry Pi or ARM64 TV box?**
+  Yes. AgentBox itself uses ~15 MB RAM, serializes heavy jobs via `heavy` (`flock`), monitors `/proc/meminfo` (`MemAvailable`), and uses Linux `oom_score_adj` so background jobs never starve active turns.
+- **Does AgentBox include LLM tokens or require a cloud account?**
+  No. It is 100% Bring Your Own Subscription (BYOS) and runs locally on hardware you control.
+- **How do I connect WeChat, Telegram, or Feishu/Lark?**
+  See [docs/im-integration.md](./docs/im-integration.md). Any bridge or webhook plugs in via `[notify].hook_cmd` in `~/.agentbox/config.toml`.
 
 ## Security & Privacy
 

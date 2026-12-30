@@ -134,27 +134,28 @@ INDEX_HTML = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AgentBox Live</title>
 <style>
-  :root { --bg:#fafafa; --fg:#111827; --muted:#6b7280; --line:#e5e7eb; --accent:#1d4ed8; --card:#ffffff; }
+  :root { --bg:#f8f9fa; --fg:#111827; --muted:#52525b; --line:#e4e4e7; --accent:#1d4ed8; --card:#ffffff; --radius:10px; --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans SC",sans-serif; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); line-height:1.5; }
-  main { max-width:920px; margin:0 auto; padding:20px 16px 48px; }
-  h1 { font-size:20px; margin:0 0 4px; letter-spacing:-0.01em; }
-  .sub { color:var(--muted); font-size:13px; margin-bottom:18px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; margin-bottom:18px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
-  .k { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:0.04em; }
-  .v { font-size:16px; font-weight:600; margin-top:4px; }
-  h2 { font-size:14px; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin:20px 0 8px; }
-  .list { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:14px; }
-  .row { padding:6px 0; border-bottom:1px solid var(--line); }
+  html, body { margin:0; overflow-x:clip; font-family:var(--font); background:var(--bg); color:var(--fg); line-height:1.5; }
+  main { max-width:920px; margin:0 auto; padding:24px 18px 48px; }
+  h1 { font-size:22px; font-weight:700; margin:0 0 4px; letter-spacing:-0.02em; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:18px; font-family:var(--mono); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin-bottom:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:13px 15px; }
+  .k { font-size:12px; color:var(--muted); font-weight:500; }
+  .v { font-size:15px; font-weight:600; margin-top:4px; font-family:var(--mono); }
+  h2 { font-size:14px; font-weight:600; color:var(--fg); margin:22px 0 8px; }
+  .list { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:10px 14px; font-size:13.5px; }
+  .row { padding:7px 0; border-bottom:1px solid var(--line); }
   .row:last-child { border-bottom:none; }
   .tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
-  .tab { border:1px solid var(--line); background:var(--card); padding:4px 10px; border-radius:999px; font-size:13px; cursor:pointer; }
-  .tab.active { border-color:var(--accent); color:var(--accent); font-weight:600; }
-  .msg { padding:8px 10px; border-radius:8px; margin:6px 0; font-size:13px; white-space:pre-wrap; word-break:break-word; }
+  .tab { border:1px solid var(--line); background:var(--card); color:var(--fg); padding:5px 12px; border-radius:999px; font-size:13px; cursor:pointer; }
+  .tab:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .tab.active { border-color:var(--accent); color:var(--accent); background:#eff6ff; font-weight:600; }
+  .msg { padding:9px 12px; border-radius:8px; margin:7px 0; font-size:13px; white-space:pre-wrap; word-break:break-word; }
   .msg.user { background:#eff6ff; border:1px solid #dbeafe; }
-  .msg.assistant { background:#f9fafb; border:1px solid var(--line); }
-  .meta { font-size:11px; color:var(--muted); margin-bottom:3px; }
+  .msg.assistant { background:#fafafa; border:1px solid var(--line); }
+  .meta { font-size:11.5px; color:var(--muted); margin-bottom:3px; font-family:var(--mono); }
 </style>
 </head>
 <body>
