@@ -1,4 +1,4 @@
-# AgentBox（中文文档）
+<h1><img src="./docs/assets/logo.svg" alt="AgentBox Logo" width="38" align="absmiddle" /> &nbsp;AgentBox（中文文档）</h1>
 
 [![CI](https://github.com/Mike-xi/agentbox/actions/workflows/ci.yml/badge.svg)](https://github.com/Mike-xi/agentbox/actions/workflows/ci.yml)
 
