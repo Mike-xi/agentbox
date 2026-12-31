@@ -54,6 +54,19 @@
 
 ## 快速上手
 
+### 方式一：作为 AI Agent Skill 一键安装（推荐，让你的 Agent 自动引导部署）
+
+让 **Claude Code、Cursor、Codex CLI、Gemini CLI** 等 Agent 自动检测目标 Linux 主机配置、完成部署、设置内存守卫与 `boxlive` 面板：
+
+```bash
+# 通过 skills.sh 直接从本仓库安装 skills/agentbox-server-setup
+npx skills add Mike-xi/agentbox
+```
+
+也可以在 **[Agensi.io 免费安装已通过安全审核的自包含 Skill 包](https://www.agensi.io/skills/agentbox-multi-agent-setup-for-2gb-linux-raspberry-pi)**。
+
+### 方式二：在 Linux 主机上直接命令行安装
+
 ```bash
 git clone https://github.com/Mike-xi/agentbox.git
 cd agentbox

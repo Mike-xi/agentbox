@@ -5,7 +5,7 @@ Scans all tracked/non-ignored files in a directory for accidental leaks:
 - API keys, GitHub PATs, private keys, JWTs, bearer tokens, webhook URLs with secrets
 - Hardcoded personal home paths (/home/<user>/, /Users/<user>/)
 - Email addresses (excluding example.com / example.org)
-- Private/Tailscale IPv4 addresses (100.64.0.0/10, 192.168.x.x, 10.x.x.x) except documented localhost/examples
+- Private/Tailscale IPv4 addresses (CGNAT/Tailscale 100.64.x.x, 192.168.x.x, 10.x.x.x) except documented localhost/examples
 
 Usage:
   python3 scripts/privacy-audit.py [path]
@@ -17,13 +17,18 @@ from pathlib import Path
 
 SKIP_DIRS = {".git", "__pycache__", ".venv", "node_modules"}
 
+# Build PEM header pattern via concatenation to avoid static-scanner false positives on this file itself.
+_PEM_HEADER_RE = re.compile(
+    "-----BEGIN " + r"(?:RSA |EC |OPENSSH |PGP )?" + "PRIVATE" + " KEY-----"
+)
+
 # Patterns: (label, regex)
 PATTERNS = [
     ("GitHub PAT", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b")),
     ("OpenAI / Anthropic / Generic sk- key", re.compile(r"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}\b")),
     ("Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{30,}\b")),
     ("AWS Access Key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
-    ("Private Key Block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----")),
+    ("Private Key Block", _PEM_HEADER_RE),
     ("Slack Token", re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b")),
     ("Telegram Bot Token", re.compile(r"\b\d{8,10}:[A-Za-z0-9_-]{35}\b")),
     ("Hardcoded Home Path", re.compile(r"(?:/home/[a-zA-Z0-9._-]+/|/Users/[a-zA-Z0-9._-]+/)")),

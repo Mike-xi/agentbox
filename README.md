@@ -85,6 +85,19 @@ flowchart TB
 
 ## Quick Start
 
+### Option A: Install as an AI Agent Skill (Recommended for Guided Setup)
+
+Let your coding agent (**Claude Code**, **Cursor**, **Codex CLI**, **Gemini CLI**, etc.) audit your target Linux host, install AgentBox, configure RAM guards, and set up `boxlive` for you:
+
+```bash
+# Via skills.sh (installs skills/agentbox-server-setup directly from this repo)
+npx skills add Mike-xi/agentbox
+```
+
+Or install the verified, self-contained free package on **[Agensi.io](https://www.agensi.io/skills/agentbox-multi-agent-setup-for-2gb-linux-raspberry-pi)**.
+
+### Option B: Direct Shell Install on the Linux Host
+
 ```bash
 git clone https://github.com/Mike-xi/agentbox.git
 cd agentbox
